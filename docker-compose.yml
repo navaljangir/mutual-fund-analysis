@@ -1,0 +1,104 @@
+# Mutual Fund Analytics - Docker Compose
+# Full stack: App + PostgreSQL + Redis
+#
+# Usage:
+#   Development:  docker compose up -d postgres redis
+#   Production:   docker compose up -d
+#   Build:        docker compose build --no-cache
+#   Logs:         docker compose logs -f app
+
+version: '3.8'
+
+services:
+  # ============ Application ============
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: mf-analytics-app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - PORT=3000
+      - DATABASE_URL=postgresql://${DB_USER:-mfadmin}:${DB_PASSWORD:-mfpassword}@postgres:5432/${DB_NAME:-mutual_fund_analytics}
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=${DB_NAME:-mutual_fund_analytics}
+      - DB_USER=${DB_USER:-mfadmin}
+      - DB_PASSWORD=${DB_PASSWORD:-mfpassword}
+      - REDIS_URL=redis://redis:6379
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - MFAPI_BASE_URL=https://api.mfapi.in/mf
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - mf-network
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/api/v1/health', (r) => process.exit(r.statusCode === 200 ? 0 : 1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # ============ PostgreSQL ============
+  postgres:
+    image: postgres:15-alpine
+    container_name: mf-postgres
+    restart: unless-stopped
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    environment:
+      - POSTGRES_USER=${DB_USER:-mfadmin}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-mfpassword}
+      - POSTGRES_DB=${DB_NAME:-mutual_fund_analytics}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    networks:
+      - mf-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-mfadmin} -d ${DB_NAME:-mutual_fund_analytics}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ============ Redis ============
+  redis:
+    image: redis:7-alpine
+    container_name: mf-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    networks:
+      - mf-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+# ============ Networks ============
+networks:
+  mf-network:
+    driver: bridge
+    name: mf-analytics-network
+
+# ============ Volumes ============
+volumes:
+  postgres_data:
+    name: mf_postgres_data
+  redis_data:
+    name: mf_redis_data

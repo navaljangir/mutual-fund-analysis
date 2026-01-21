@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+
+# Git
+.git/
+.gitignore
+
+# Docker
+Dockerfile
+docker-compose*.yml
+.dockerignore
+
+# Environment
+.env
+.env.*
+
+# Logs
+logs/
+*.log
+
+# Test & Coverage
+tests/
+coverage/
+jest.config.js
+.jest/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Documentation
+*.md
+!README.md
+
+# Local data
+data/
+postgres_data/
+redis_data/
+
+# Misc
+*.tmp
+*.temp
